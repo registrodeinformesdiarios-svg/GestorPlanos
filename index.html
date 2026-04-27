@@ -1,0 +1,1997 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestión de Planos · Obra</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ── TOKENS ────────────────────────────────────────── */
+:root {
+  --bg:        #0d1117;
+  --surface:   #161b22;
+  --surface2:  #1f2937;
+  --border:    #2d3748;
+  --accent:    #f59e0b;
+  --accent2:   #fbbf24;
+  --text:      #e2e8f0;
+  --text2:     #94a3b8;
+  --text3:     #64748b;
+  --danger:    #ef4444;
+  --success:   #22c55e;
+  --info:      #3b82f6;
+  --radius:    6px;
+  --mono:      'IBM Plex Mono', monospace;
+  --sans:      'IBM Plex Sans', sans-serif;
+}
+
+/* ── RESET ──────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--sans); background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+button { cursor: pointer; border: none; font-family: inherit; }
+input, select, textarea { font-family: inherit; }
+a { color: inherit; text-decoration: none; }
+
+/* ── SCROLLBAR ──────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* ── LAYOUT ─────────────────────────────────────────── */
+.app { display: grid; grid-template-columns: 260px 1fr; grid-template-rows: 56px 1fr; height: 100vh; }
+
+/* ── TOPBAR ─────────────────────────────────────────── */
+.topbar {
+  grid-column: 1/-1;
+  display: flex; align-items: center; gap: 16px;
+  padding: 0 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  z-index: 10;
+}
+.topbar-logo { display: flex; align-items: center; gap: 10px; }
+.logo-icon { width: 28px; height: 28px; background: var(--accent); border-radius: 4px; display: flex; align-items: center; justify-content: center; }
+.logo-icon svg { width: 16px; height: 16px; fill: #0d1117; }
+.logo-text { font-family: var(--mono); font-size: 13px; font-weight: 600; letter-spacing: 0.05em; color: var(--text); }
+.logo-sub { font-size: 10px; color: var(--text3); font-family: var(--mono); }
+.topbar-divider { width: 1px; height: 24px; background: var(--border); margin: 0 4px; }
+.topbar-search { flex: 1; max-width: 380px; }
+.search-input { width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 7px 12px 7px 34px; color: var(--text); font-size: 13px; font-family: var(--mono); transition: border-color .2s; }
+.search-input:focus { outline: none; border-color: var(--accent); }
+.search-wrap { position: relative; }
+.search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text3); pointer-events: none; }
+.topbar-actions { margin-left: auto; display: flex; gap: 8px; }
+
+/* ── SIDEBAR ─────────────────────────────────────────── */
+.sidebar {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  display: flex; flex-direction: column;
+}
+.sidebar-section { padding: 12px 0; }
+.sidebar-label { font-family: var(--mono); font-size: 10px; font-weight: 600; color: var(--text3); letter-spacing: 0.1em; text-transform: uppercase; padding: 0 16px 8px; }
+.sidebar-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 16px;
+  font-size: 13px; color: var(--text2);
+  cursor: pointer; transition: all .15s;
+  border-left: 2px solid transparent;
+}
+.sidebar-item:hover { background: var(--surface2); color: var(--text); }
+.sidebar-item.active { background: rgba(245,158,11,.08); color: var(--accent); border-left-color: var(--accent); }
+.sidebar-item svg { width: 15px; height: 15px; flex-shrink: 0; }
+.sidebar-divider { height: 1px; background: var(--border); margin: 4px 12px; }
+
+/* Classification tree */
+.tree-container { flex: 1; padding: 4px 0; }
+.tree-node { user-select: none; }
+.tree-node-header {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 16px; cursor: pointer; font-size: 12px; color: var(--text2);
+  transition: all .15s;
+}
+.tree-node-header:hover { background: var(--surface2); color: var(--text); }
+.tree-node-header.active { color: var(--accent); }
+.tree-toggle { width: 14px; height: 14px; flex-shrink: 0; transition: transform .2s; }
+.tree-toggle.open { transform: rotate(90deg); }
+.tree-node-children { padding-left: 14px; border-left: 1px solid var(--border); margin-left: 22px; }
+.tree-add-btn { opacity: 0; font-size: 11px; margin-left: auto; color: var(--text3); padding: 2px 4px; border-radius: 3px; }
+.tree-node-header:hover .tree-add-btn { opacity: 1; }
+.tree-add-btn:hover { color: var(--accent); background: rgba(245,158,11,.1); }
+
+/* ── MAIN CONTENT ────────────────────────────────────── */
+.main { overflow-y: auto; display: flex; flex-direction: column; }
+.main-header { padding: 20px 24px 0; }
+.main-title { font-size: 20px; font-weight: 600; margin-bottom: 2px; }
+.main-sub { font-size: 12px; color: var(--text3); font-family: var(--mono); }
+.main-toolbar { display: flex; align-items: center; gap: 10px; padding: 16px 24px; border-bottom: 1px solid var(--border); }
+.main-toolbar .spacer { flex: 1; }
+
+/* ── PLANOS GRID ─────────────────────────────────────── */
+.planos-grid { padding: 20px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.plano-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  transition: all .2s;
+  cursor: pointer;
+}
+.plano-card:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: 0 4px 20px rgba(0,0,0,.3); }
+.plano-card-header { padding: 12px 14px 10px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; gap: 10px; }
+.plano-icon { width: 36px; height: 36px; background: rgba(245,158,11,.1); border: 1px solid rgba(245,158,11,.2); border-radius: 6px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.plano-icon svg { width: 18px; height: 18px; color: var(--accent); }
+.plano-card-info { flex: 1; min-width: 0; }
+.plano-name { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plano-uid { font-family: var(--mono); font-size: 10px; color: var(--text3); margin-top: 2px; }
+.plano-card-body { padding: 10px 14px; }
+.plano-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.badge {
+  font-family: var(--mono); font-size: 10px; padding: 2px 8px;
+  border-radius: 20px; border: 1px solid;
+  white-space: nowrap;
+}
+.badge-disc { color: var(--info); border-color: rgba(59,130,246,.3); background: rgba(59,130,246,.08); }
+.badge-stage { color: var(--success); border-color: rgba(34,197,94,.3); background: rgba(34,197,94,.08); }
+.badge-model { color: var(--accent); border-color: rgba(245,158,11,.3); background: rgba(245,158,11,.08); }
+.plano-card-footer { padding: 8px 14px; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+.version-badge { font-family: var(--mono); font-size: 10px; color: var(--text3); }
+.version-badge span { color: var(--accent); font-weight: 600; }
+.card-actions { display: flex; gap: 4px; }
+.icon-btn { width: 28px; height: 28px; border-radius: 4px; background: transparent; display: flex; align-items: center; justify-content: center; color: var(--text3); transition: all .15s; }
+.icon-btn:hover { background: var(--surface2); color: var(--text); }
+.icon-btn svg { width: 14px; height: 14px; }
+
+/* ── BUTTONS ─────────────────────────────────────────── */
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: var(--radius); font-size: 13px; font-weight: 500; transition: all .15s; }
+.btn-primary { background: var(--accent); color: #0d1117; }
+.btn-primary:hover { background: var(--accent2); }
+.btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--text2); }
+.btn-ghost:hover { border-color: var(--text3); color: var(--text); }
+.btn-danger { background: rgba(239,68,68,.1); border: 1px solid rgba(239,68,68,.3); color: var(--danger); }
+.btn-danger:hover { background: rgba(239,68,68,.2); }
+.btn svg { width: 14px; height: 14px; }
+
+/* ── MODALS ──────────────────────────────────────────── */
+.overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,.7);
+  display: none; align-items: center; justify-content: center;
+  z-index: 100; padding: 20px; backdrop-filter: blur(4px);
+}
+.overlay.open { display: flex; }
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  width: 100%; max-width: 560px;
+  max-height: 90vh; overflow-y: auto;
+}
+.modal-wide { max-width: 900px; }
+.modal-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+.modal-title { font-size: 15px; font-weight: 600; }
+.modal-close { width: 28px; height: 28px; border-radius: 4px; background: transparent; display: flex; align-items: center; justify-content: center; color: var(--text3); transition: all .15s; }
+.modal-close:hover { background: var(--surface2); color: var(--text); }
+.modal-body { padding: 20px; }
+.modal-footer { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ── FORM ELEMENTS ───────────────────────────────────── */
+.form-group { margin-bottom: 16px; }
+.form-label { display: block; font-size: 12px; font-weight: 500; color: var(--text2); margin-bottom: 6px; font-family: var(--mono); }
+.form-input, .form-select, .form-textarea {
+  width: 100%; background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 8px 12px;
+  color: var(--text); font-size: 13px; transition: border-color .2s;
+}
+.form-input:focus, .form-select:focus, .form-textarea:focus { outline: none; border-color: var(--accent); }
+.form-textarea { resize: vertical; min-height: 80px; }
+.form-select { appearance: none; cursor: pointer; }
+.form-hint { font-size: 11px; color: var(--text3); margin-top: 4px; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tag-input-wrap { display: flex; flex-wrap: wrap; gap: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px; min-height: 40px; cursor: text; }
+.tag-input-wrap:focus-within { border-color: var(--accent); }
+.tag-chip { display: flex; align-items: center; gap: 4px; background: rgba(245,158,11,.1); border: 1px solid rgba(245,158,11,.2); color: var(--accent); font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 20px; }
+.tag-chip button { background: none; color: inherit; font-size: 13px; line-height: 1; padding: 0; }
+.tag-input { background: none; border: none; color: var(--text); font-size: 12px; outline: none; min-width: 80px; padding: 2px 4px; flex: 1; }
+
+/* ── DROPZONE ────────────────────────────────────────── */
+.dropzone {
+  border: 2px dashed var(--border); border-radius: 8px;
+  padding: 32px; text-align: center; cursor: pointer;
+  transition: all .2s; position: relative;
+}
+.dropzone:hover, .dropzone.drag { border-color: var(--accent); background: rgba(245,158,11,.04); }
+.dropzone-icon { margin: 0 auto 10px; width: 40px; height: 40px; color: var(--text3); }
+.dropzone-text { font-size: 13px; color: var(--text2); }
+.dropzone-sub { font-size: 11px; color: var(--text3); margin-top: 4px; font-family: var(--mono); }
+.dropzone input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file-preview { display: flex; align-items: center; gap: 10px; background: var(--surface2); border-radius: var(--radius); padding: 10px 12px; margin-top: 10px; }
+.file-preview-name { font-size: 12px; font-family: var(--mono); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-preview-size { font-size: 11px; color: var(--text3); font-family: var(--mono); }
+
+/* ── PDF VIEWER MODAL ────────────────────────────────── */
+.viewer-modal { max-width: 98vw; width: 1200px; height: 90vh; display: flex; flex-direction: column; }
+.viewer-iframe { flex: 1; border: none; width: 100%; background: #fff; border-radius: 0 0 10px 10px; }
+.viewer-header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.viewer-title { flex: 1; font-size: 14px; font-weight: 600; }
+.viewer-meta { font-family: var(--mono); font-size: 11px; color: var(--text3); }
+
+/* ── VERSIONS LIST ───────────────────────────────────── */
+.version-list { display: flex; flex-direction: column; gap: 8px; }
+.version-item {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--surface2); border-radius: var(--radius);
+  padding: 10px 14px; border: 1px solid var(--border);
+}
+.version-number { font-family: var(--mono); font-size: 11px; color: var(--accent); font-weight: 600; background: rgba(245,158,11,.1); padding: 2px 8px; border-radius: 20px; }
+.version-info { flex: 1; }
+.version-name { font-size: 12px; font-family: var(--mono); color: var(--text); }
+.version-date { font-size: 11px; color: var(--text3); margin-top: 2px; }
+.version-comment { font-size: 11px; color: var(--text2); margin-top: 2px; }
+
+/* ── CLASSIFICATION EDITOR ───────────────────────────── */
+.class-editor { display: flex; flex-direction: column; gap: 8px; }
+.class-node-card { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); }
+.class-node-header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer; }
+.class-node-label { flex: 1; font-size: 13px; }
+.class-node-children { padding: 4px 12px 12px 24px; display: flex; flex-direction: column; gap: 6px; }
+.class-add-inline { display: flex; gap: 6px; margin-top: 6px; }
+.class-add-inline input { flex: 1; }
+
+/* ── EMPTY STATE ─────────────────────────────────────── */
+.empty-state { padding: 60px 24px; text-align: center; }
+.empty-icon { width: 56px; height: 56px; margin: 0 auto 16px; color: var(--text3); }
+.empty-title { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+.empty-sub { font-size: 13px; color: var(--text3); }
+
+/* ── PROGRESS / TOAST ────────────────────────────────── */
+.progress-bar { width: 100%; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; margin-top: 10px; }
+.progress-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width .3s; }
+.toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 999; display: flex; flex-direction: column; gap: 8px; }
+.toast {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 10px 14px;
+  font-size: 13px; min-width: 280px; max-width: 380px;
+  box-shadow: 0 4px 20px rgba(0,0,0,.4);
+  animation: slideIn .25s ease;
+}
+.toast.success { border-color: rgba(34,197,94,.4); }
+.toast.error { border-color: rgba(239,68,68,.4); }
+@keyframes slideIn { from { opacity:0; transform: translateX(20px); } to { opacity:1; transform: translateX(0); } }
+
+/* ── SPINNER ─────────────────────────────────────────── */
+.spinner { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; flex-shrink: 0; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── RESPONSIVE ──────────────────────────────────────── */
+@media (max-width: 768px) {
+  .app { grid-template-columns: 1fr; }
+  .sidebar { display: none; }
+  .form-row { grid-template-columns: 1fr; }
+  .planos-grid { grid-template-columns: 1fr; }
+}
+
+/* ── MODEL IDS ───────────────────────────────────────── */
+.model-ids-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.model-id-chip { font-family: var(--mono); font-size: 10px; background: rgba(59,130,246,.08); border: 1px solid rgba(59,130,246,.2); color: var(--info); padding: 2px 10px; border-radius: 20px; display: flex; align-items: center; gap: 4px; }
+.model-id-chip button { background: none; color: inherit; font-size: 13px; line-height: 1; padding: 0; }
+
+.detail-row { display: flex; gap: 8px; margin-bottom: 10px; }
+.detail-label { font-family: var(--mono); font-size: 11px; color: var(--text3); width: 120px; flex-shrink: 0; padding-top: 1px; }
+.detail-value { font-size: 12px; color: var(--text); flex: 1; }
+
+/* ── SETTINGS MODAL ──────────────────────────────────── */
+.settings-layout { display: grid; grid-template-columns: 180px 1fr; min-height: 420px; gap: 0; }
+.settings-nav { border-right: 1px solid var(--border); padding: 8px 0; }
+.settings-nav-item {
+  display: flex; align-items: center; gap: 9px;
+  padding: 9px 16px; font-size: 12px; color: var(--text2);
+  cursor: pointer; transition: all .15s;
+  border-left: 2px solid transparent;
+}
+.settings-nav-item:hover { background: var(--surface2); color: var(--text); }
+.settings-nav-item.active { color: var(--accent); border-left-color: var(--accent); background: rgba(245,158,11,.06); }
+.settings-nav-item svg { width: 14px; height: 14px; flex-shrink: 0; }
+.settings-panel { padding: 20px; display: none; flex-direction: column; gap: 2px; overflow-y: auto; }
+.settings-panel.active { display: flex; }
+.settings-section-title { font-family: var(--mono); font-size: 10px; font-weight: 600; color: var(--text3); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.settings-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(45,55,72,.5); }
+.settings-row:last-child { border-bottom: none; }
+.settings-row-info { flex: 1; }
+.settings-row-label { font-size: 13px; font-weight: 500; color: var(--text); }
+.settings-row-desc { font-size: 11px; color: var(--text3); margin-top: 2px; }
+.settings-row-control { flex-shrink: 0; }
+
+/* Toggle switch */
+.toggle { position: relative; width: 36px; height: 20px; }
+.toggle input { opacity: 0; width: 0; height: 0; }
+.toggle-slider { position: absolute; inset: 0; background: var(--border); border-radius: 20px; cursor: pointer; transition: .2s; }
+.toggle-slider::before { content: ''; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; background: var(--text3); border-radius: 50%; transition: .2s; }
+.toggle input:checked + .toggle-slider { background: var(--accent); }
+.toggle input:checked + .toggle-slider::before { transform: translateX(16px); background: #0d1117; }
+
+/* Connection status indicator */
+.conn-status { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; padding: 4px 10px; border-radius: 20px; }
+.conn-status.ok { color: var(--success); background: rgba(34,197,94,.08); border: 1px solid rgba(34,197,94,.2); }
+.conn-status.err { color: var(--danger); background: rgba(239,68,68,.08); border: 1px solid rgba(239,68,68,.2); }
+.conn-status.pending { color: var(--text3); background: var(--surface2); border: 1px solid var(--border); }
+.conn-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.conn-dot.pulse { animation: pulse 1.5s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+/* JSON code box */
+.code-box {
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 12px; font-family: var(--mono); font-size: 11px; color: var(--text2);
+  max-height: 200px; overflow-y: auto; white-space: pre-wrap; word-break: break-all;
+  line-height: 1.6;
+}
+.import-drop { border: 2px dashed var(--border); border-radius: 8px; padding: 20px; text-align: center; cursor: pointer; transition: all .2s; position: relative; }
+.import-drop:hover, .import-drop.drag { border-color: var(--accent); background: rgba(245,158,11,.04); }
+.import-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+/* About section */
+.about-card { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 12px; }
+.about-version { font-family: var(--mono); font-size: 10px; color: var(--text3); margin-top: 4px; }
+.about-field { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid rgba(45,55,72,.5); font-size: 12px; }
+.about-field:last-child { border-bottom: none; }
+.about-field-label { color: var(--text3); font-family: var(--mono); font-size: 11px; }
+.about-field-value { color: var(--text); }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="topbar-logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8" fill="none" stroke="#0d1117" stroke-width="2"/></svg>
+      </div>
+      <div>
+        <div class="logo-text">PLANOS OBRA</div>
+        <div class="logo-sub">GESTIÓN DOCUMENTAL</div>
+      </div>
+    </div>
+    <div class="topbar-divider"></div>
+    <div class="topbar-search">
+      <div class="search-wrap">
+        <span class="search-icon">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </span>
+        <input class="search-input" type="text" placeholder="Buscar por nombre, UID, modelo 3D…" id="globalSearch" oninput="handleSearch(this.value)">
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-ghost" onclick="openModal('classModal')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M7 12h10M11 18h2"/></svg>
+        Clasificaciones
+      </button>
+      <button class="btn btn-ghost" onclick="openSettingsModal()" title="Ajustes" id="settingsBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Ajustes
+      </button>
+      <button class="btn btn-primary" onclick="openModal('uploadModal')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 5 5 12"/></svg>
+        Subir Plano
+      </button>
+    </div>
+  </header>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-label">Vistas</div>
+      <div class="sidebar-item active" onclick="setView('all', this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        Todos los planos
+      </div>
+      <div class="sidebar-item" onclick="setView('recent', this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        Recientes
+      </div>
+    </div>
+    <div class="sidebar-divider"></div>
+    <div class="sidebar-section">
+      <div class="sidebar-label">Clasificaciones</div>
+      <div class="tree-container" id="sidebarTree"></div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <div class="main-header">
+      <div class="main-title" id="viewTitle">Todos los planos</div>
+      <div class="main-sub" id="viewSub">Cargando…</div>
+    </div>
+    <div class="main-toolbar">
+      <span class="spacer"></span>
+      <span id="countLabel" class="form-label" style="margin:0"></span>
+    </div>
+    <div class="planos-grid" id="planosGrid"></div>
+  </main>
+
+</div>
+
+<!-- ══════════════════════════════════════════════
+     MODAL: SUBIR PLANO
+════════════════════════════════════════════════ -->
+<div class="overlay" id="uploadModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Subir nuevo plano</span>
+      <button class="modal-close" onclick="closeModal('uploadModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Archivo *</label>
+        <div class="dropzone" id="dropzone" ondragover="handleDrag(event,true)" ondragleave="handleDrag(event,false)" ondrop="handleDrop(event)">
+          <div class="dropzone-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </div>
+          <div class="dropzone-text">Arrastra el archivo aquí o haz clic para seleccionar</div>
+          <div class="dropzone-sub">PDF, DWG, DXF, PNG, JPG · Max 50MB</div>
+          <input type="file" id="fileInput" onchange="handleFileSelect(this.files[0])" accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg">
+        </div>
+        <div id="filePreview" style="display:none" class="file-preview">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--accent)"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/></svg>
+          <span class="file-preview-name" id="fileName">—</span>
+          <span class="file-preview-size" id="fileSize">—</span>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Disciplina</label>
+          <select class="form-select" id="disciplina">
+            <option value="">Sin especificar</option>
+            <option>Arquitectura</option>
+            <option>Estructural</option>
+            <option>Mecánico</option>
+            <option>Eléctrico</option>
+            <option>Hidráulico</option>
+            <option>Civil</option>
+            <option>Paisajismo</option>
+            <option>Otro</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Etapa</label>
+          <select class="form-select" id="etapa">
+            <option value="">Sin especificar</option>
+            <option>Anteproyecto</option>
+            <option>Diseño</option>
+            <option>Construcción</option>
+            <option>Asbuilt</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Descripción</label>
+        <textarea class="form-textarea" id="descripcion" placeholder="Descripción del plano…" rows="2"></textarea>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">IDs Modelos 3D asociados</label>
+        <div class="tag-input-wrap" id="modelTagWrap" onclick="document.getElementById('modelTagInput').focus()">
+          <input class="tag-input" id="modelTagInput" placeholder="Escribe un ID y presiona Enter…" onkeydown="addTag(event,'modelIds','modelTagWrap','modelTagInput')">
+        </div>
+        <div class="form-hint">Agrega los identificadores de los modelos 3D vinculados a este plano</div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Tags / Etiquetas</label>
+        <div class="tag-input-wrap" id="tagsTagWrap" onclick="document.getElementById('tagsTagInput').focus()">
+          <input class="tag-input" id="tagsTagInput" placeholder="Escribe una etiqueta y presiona Enter…" onkeydown="addTag(event,'tags','tagsTagWrap','tagsTagInput')">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Ubicación en clasificaciones</label>
+        <select class="form-select" id="clasificacionSelect">
+          <option value="">Sin clasificar</option>
+        </select>
+        <div class="form-hint">Ubica este documento dentro de la estructura de clasificaciones</div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Comentario de versión</label>
+        <input class="form-input" id="comentarioVersion" placeholder="Ej: Versión inicial aprobada por dirección…">
+      </div>
+
+      <div class="progress-bar" id="uploadProgress" style="display:none">
+        <div class="progress-fill" id="progressFill" style="width:0%"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('uploadModal')">Cancelar</button>
+      <button class="btn btn-primary" id="uploadBtn" onclick="uploadPlano()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 5 5 12"/></svg>
+        Subir
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     MODAL: DETALLE / VERSIONES
+════════════════════════════════════════════════ -->
+<div class="overlay" id="detailModal">
+  <div class="modal modal-wide">
+    <div class="modal-header">
+      <span class="modal-title" id="detailTitle">Plano</span>
+      <button class="modal-close" onclick="closeModal('detailModal')">✕</button>
+    </div>
+    <div class="modal-body" id="detailBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('detailModal')">Cerrar</button>
+      <button class="btn btn-danger" id="deleteMetaBtn" onclick="closeModal('detailModal');confirmDeletePlano(currentPlano?.folderId,currentPlano?.nombre)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+        Eliminar
+      </button>
+      <button class="btn btn-ghost" id="editMetaBtn" onclick="openEditMeta()">Editar metadatos</button>
+      <button class="btn btn-primary" id="newVersionBtn" onclick="openNewVersion()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 5 5 12"/></svg>
+        Nueva versión
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     MODAL: VISUALIZADOR PDF
+════════════════════════════════════════════════ -->
+<div class="overlay" id="viewerModal">
+  <div class="modal viewer-modal">
+    <div class="viewer-header">
+      <span class="viewer-title" id="viewerTitle">—</span>
+      <span class="viewer-meta" id="viewerMeta">—</span>
+      <a id="viewerDownload" href="#" target="_blank" class="btn btn-ghost" style="margin-left:8px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Descargar
+      </a>
+      <button class="modal-close" onclick="closeModal('viewerModal')">✕</button>
+    </div>
+    <iframe class="viewer-iframe" id="viewerFrame" src="" allowfullscreen></iframe>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     MODAL: NUEVA VERSIÓN
+════════════════════════════════════════════════ -->
+<div class="overlay" id="versionModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Subir nueva versión</span>
+      <button class="modal-close" onclick="closeModal('versionModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Archivo</label>
+        <div class="dropzone" ondragover="handleDrag(event,true)" ondragleave="handleDrag(event,false)" ondrop="handleDrop2(event)">
+          <div class="dropzone-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </div>
+          <div class="dropzone-text">Arrastra el archivo aquí</div>
+          <input type="file" id="versionFileInput" onchange="handleVersionFile(this.files[0])">
+        </div>
+        <div id="versionFilePreview" style="display:none" class="file-preview">
+          <span class="file-preview-name" id="versionFileName">—</span>
+          <span class="file-preview-size" id="versionFileSize">—</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Comentario de versión</label>
+        <input class="form-input" id="versionComment" placeholder="Descripción de los cambios…">
+      </div>
+      <div class="progress-bar" id="versionProgress" style="display:none">
+        <div class="progress-fill" id="versionProgressFill" style="width:0%"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('versionModal')">Cancelar</button>
+      <button class="btn btn-primary" onclick="uploadVersion()">Subir versión</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     MODAL: CLASIFICACIONES
+════════════════════════════════════════════════ -->
+<div class="overlay" id="classModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Estructura de clasificaciones</span>
+      <button class="modal-close" onclick="closeModal('classModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p style="font-size:12px;color:var(--text3);margin-bottom:14px">Organiza los planos en grupos temáticos. Esta estructura no afecta cómo se almacenan los archivos.</p>
+      <div class="class-editor" id="classEditor"></div>
+      <div style="margin-top:14px">
+        <div class="class-add-inline">
+          <input class="form-input" id="newRootClass" placeholder="Nueva categoría raíz…">
+          <button class="btn btn-primary" onclick="addRootClass()">Agregar</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('classModal')">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveClassifications()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     MODAL: EDITAR METADATOS
+════════════════════════════════════════════════ -->
+<div class="overlay" id="editMetaModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Editar metadatos</span>
+      <button class="modal-close" onclick="closeModal('editMetaModal')">✕</button>
+    </div>
+    <div class="modal-body" id="editMetaBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('editMetaModal')">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveMeta()">Guardar cambios</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     MODAL: AJUSTES
+════════════════════════════════════════════════ -->
+<div class="overlay" id="settingsModal">
+  <div class="modal modal-wide" style="max-width:720px">
+    <div class="modal-header">
+      <div style="display:flex;align-items:center;gap:10px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span class="modal-title">Ajustes</span>
+      </div>
+      <button class="modal-close" onclick="closeModal('settingsModal')">✕</button>
+    </div>
+    <div class="settings-layout">
+
+      <!-- NAV -->
+      <nav class="settings-nav">
+        <div class="settings-nav-item active" onclick="switchSettingsTab('conexion',this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          Conexión
+        </div>
+        <div class="settings-nav-item" onclick="switchSettingsTab('proyecto',this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          Proyecto
+        </div>
+        <div class="settings-nav-item" onclick="switchSettingsTab('interfaz',this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+          Interfaz
+        </div>
+        <div class="settings-nav-item" onclick="switchSettingsTab('disciplinas',this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          Disciplinas
+        </div>
+        <div class="settings-nav-item" onclick="switchSettingsTab('importexport',this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Importar / Exportar
+        </div>
+        <div class="settings-nav-item" onclick="switchSettingsTab('acerca',this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          Acerca de
+        </div>
+      </nav>
+
+      <!-- PANELS -->
+
+      <!-- CONEXIÓN -->
+      <div class="settings-panel active" id="tab-conexion">
+        <div class="settings-section-title">Conexión con Google Apps Script</div>
+
+        <p style="font-size:12px;color:var(--text3);margin-bottom:16px">
+          Pega la URL del <strong style="color:var(--text2)">Web App</strong> de tu Google Apps Script desplegado con acceso "Cualquier persona". Esta URL se guarda en el navegador.
+        </p>
+
+        <div class="form-group">
+          <label class="form-label">URL del Web App *</label>
+          <input class="form-input" id="settingsScriptUrl" placeholder="https://script.google.com/macros/s/…/exec" style="font-family:var(--mono);font-size:11px">
+          <div class="form-hint">Desplegar en Apps Script → Implementar → Nueva implementación · "Ejecutar como: Yo" · "Acceso: Cualquier persona"</div>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:20px">
+          <button class="btn btn-ghost" onclick="testConnection()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            Probar conexión
+          </button>
+          <span class="conn-status pending" id="connStatus">
+            <span class="conn-dot"></span>
+            Sin verificar
+          </span>
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-row-info">
+            <div class="settings-row-label">ID de carpeta raíz en Drive</div>
+            <div class="settings-row-desc">Solo referencia visual. El valor real se define en <span style="font-family:var(--mono);color:var(--accent)">ROOT_FOLDER_ID</span> dentro de Code_v2.gs.</div>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:0">
+          <input class="form-input" id="settingsFolderId" placeholder="1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74…" style="font-family:var(--mono);font-size:11px">
+          <div class="form-hint">Cópialo desde la URL de tu carpeta en Google Drive</div>
+        </div>
+      </div>
+
+      <!-- PROYECTO -->
+      <div class="settings-panel" id="tab-proyecto">
+        <div class="settings-section-title">Información del proyecto</div>
+        <div class="form-group">
+          <label class="form-label">Nombre del proyecto</label>
+          <input class="form-input" id="settingsProyecto" placeholder="Ej: Torre Residencial La Colina">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Cliente / Propietario</label>
+          <input class="form-input" id="settingsCliente" placeholder="Ej: Constructora XYZ S.A.">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Código de proyecto</label>
+            <input class="form-input" id="settingsCodigo" placeholder="Ej: PRY-2024-001" style="font-family:var(--mono)">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Responsable</label>
+            <input class="form-input" id="settingsResponsable" placeholder="Nombre del responsable">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Descripción / Notas</label>
+          <textarea class="form-textarea" id="settingsDescProyecto" placeholder="Descripción general del proyecto…" rows="3"></textarea>
+        </div>
+      </div>
+
+      <!-- INTERFAZ -->
+      <div class="settings-panel" id="tab-interfaz">
+        <div class="settings-section-title">Preferencias de visualización</div>
+
+        <div class="settings-row">
+          <div class="settings-row-info">
+            <div class="settings-row-label">Mostrar UID en tarjetas</div>
+            <div class="settings-row-desc">Muestra el identificador único bajo el nombre del plano</div>
+          </div>
+          <div class="settings-row-control">
+            <label class="toggle"><input type="checkbox" id="togShowUid" checked onchange="applyInterfazSettings()"><span class="toggle-slider"></span></label>
+          </div>
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-row-info">
+            <div class="settings-row-label">Mostrar badges de disciplina</div>
+            <div class="settings-row-desc">Colorea la disciplina en cada tarjeta de plano</div>
+          </div>
+          <div class="settings-row-control">
+            <label class="toggle"><input type="checkbox" id="togShowDisc" checked onchange="applyInterfazSettings()"><span class="toggle-slider"></span></label>
+          </div>
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-row-info">
+            <div class="settings-row-label">Mostrar modelos 3D en tarjetas</div>
+            <div class="settings-row-desc">Muestra los IDs de modelos 3D asociados</div>
+          </div>
+          <div class="settings-row-control">
+            <label class="toggle"><input type="checkbox" id="togShowModels" checked onchange="applyInterfazSettings()"><span class="toggle-slider"></span></label>
+          </div>
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-row-info">
+            <div class="settings-row-label">Abrir visor al hacer clic en tarjeta</div>
+            <div class="settings-row-desc">Si está desactivado, abre el panel de detalle</div>
+          </div>
+          <div class="settings-row-control">
+            <label class="toggle"><input type="checkbox" id="togClickViewer" onchange="applyInterfazSettings()"><span class="toggle-slider"></span></label>
+          </div>
+        </div>
+
+        <div class="settings-row">
+          <div class="settings-row-info">
+            <div class="settings-row-label">Tamaño de tarjetas</div>
+            <div class="settings-row-desc">Ancho mínimo de cada tarjeta en la grilla</div>
+          </div>
+          <div class="settings-row-control">
+            <select class="form-select" id="settingsCardSize" onchange="applyInterfazSettings()" style="width:120px">
+              <option value="240">Pequeño</option>
+              <option value="280" selected>Mediano</option>
+              <option value="340">Grande</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- DISCIPLINAS -->
+      <div class="settings-panel" id="tab-disciplinas">
+        <div class="settings-section-title">Disciplinas personalizadas</div>
+        <p style="font-size:12px;color:var(--text3);margin-bottom:14px">Define las disciplinas disponibles al subir un plano. Se usan como opciones en el selector.</p>
+        <div id="disciplinasList" style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px"></div>
+        <div style="display:flex;gap:8px">
+          <input class="form-input" id="newDisciplinaInput" placeholder="Nueva disciplina…" onkeydown="if(event.key==='Enter')addDisciplina()">
+          <button class="btn btn-primary" onclick="addDisciplina()">Agregar</button>
+        </div>
+        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
+          <button class="btn btn-ghost" onclick="resetDisciplinas()" style="font-size:12px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            Restaurar predeterminadas
+          </button>
+        </div>
+      </div>
+
+      <!-- IMPORTAR / EXPORTAR -->
+      <div class="settings-panel" id="tab-importexport">
+        <div class="settings-section-title">Exportar ajustes</div>
+        <p style="font-size:12px;color:var(--text3);margin-bottom:12px">Descarga todos los ajustes actuales como un archivo JSON para hacer respaldo o transferir a otra instalación.</p>
+        <div style="display:flex;gap:8px;margin-bottom:20px">
+          <button class="btn btn-ghost" onclick="exportSettings()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Descargar ajustes.json
+          </button>
+          <button class="btn btn-ghost" onclick="copySettingsJson()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            Copiar JSON
+          </button>
+        </div>
+
+        <div class="settings-section-title">Vista previa del JSON</div>
+        <div class="code-box" id="settingsJsonPreview">—</div>
+
+        <div style="margin-top:20px">
+          <div class="settings-section-title">Importar ajustes</div>
+          <p style="font-size:12px;color:var(--text3);margin-bottom:12px">Carga un archivo JSON exportado previamente para restaurar la configuración.</p>
+          <div class="import-drop" id="importDrop" ondragover="handleImportDrag(event,true)" ondragleave="handleImportDrag(event,false)" ondrop="handleImportDrop(event)">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="margin:0 auto 8px;display:block;color:var(--text3)"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <div style="font-size:12px;color:var(--text2)">Arrastra el archivo JSON aquí o haz clic</div>
+            <input type="file" accept=".json" onchange="handleImportFile(this.files[0])">
+          </div>
+          <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+            <textarea class="form-textarea" id="importJsonText" placeholder="…o pega el JSON directamente aquí" rows="4" style="font-family:var(--mono);font-size:11px"></textarea>
+          </div>
+          <div style="margin-top:8px;display:flex;gap:8px">
+            <button class="btn btn-primary" onclick="importFromText()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+              Aplicar JSON
+            </button>
+            <button class="btn btn-danger" onclick="resetAllSettings()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+              Restablecer todo
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ACERCA DE -->
+      <div class="settings-panel" id="tab-acerca">
+        <div class="settings-section-title">Acerca de esta plataforma</div>
+        <div class="about-card">
+          <div style="font-size:15px;font-weight:600">Planos Obra</div>
+          <div class="about-version">v1.0.0 · Gestión Documental</div>
+        </div>
+        <div class="about-card">
+          <div class="about-field"><span class="about-field-label">Planos cargados</span><span class="about-field-value" id="aboutTotalPlanos">—</span></div>
+          <div class="about-field"><span class="about-field-label">Clasificaciones</span><span class="about-field-value" id="aboutTotalClass">—</span></div>
+          <div class="about-field"><span class="about-field-label">Proyecto</span><span class="about-field-value" id="aboutProyecto">—</span></div>
+          <div class="about-field"><span class="about-field-label">Código</span><span class="about-field-value" id="aboutCodigo" style="font-family:var(--mono);font-size:11px">—</span></div>
+          <div class="about-field"><span class="about-field-label">Carpeta Drive</span><span class="about-field-value" id="aboutUrl" style="font-family:var(--mono);font-size:10px;word-break:break-all">—</span></div>
+        </div>
+        <div style="margin-top:8px">
+          <p style="font-size:11px;color:var(--text3);line-height:1.6">
+            Plataforma de gestión de planos constructivos sobre Google Drive.<br>
+            Los archivos se almacenan con versionado automático y metadatos JSON.<br>
+            Las clasificaciones son independientes del almacenamiento físico.
+          </p>
+        </div>
+      </div>
+
+    </div><!-- end settings-layout -->
+
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('settingsModal')">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveSettings()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+        Guardar ajustes
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- TOASTS -->
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════
+let allPlanos = [];
+let classifications = { tree: [] };
+let selectedFile = null;
+let selectedVersionFile = null;
+let currentPlano = null;
+let currentView = 'all';
+let currentClassFilter = null;
+let tagStore = { modelIds: [], tags: [] };
+let editTagStore = { modelIds: [], tags: [] };
+
+// ═══════════════════════════════════════════════════════
+// API CALL — reemplaza google.script.run
+// ═══════════════════════════════════════════════════════
+function apiCall(action, body) {
+  const url = appSettings.scriptUrl;
+  if (!url) {
+    showToast('Configura la URL del Web App en Ajustes → Conexión', 'error');
+    return Promise.reject(new Error('URL no configurada'));
+  }
+  const hasBody = body !== undefined && body !== null;
+  return fetch(
+    hasBody ? url : url + (url.includes('?') ? '&' : '?') + 'action=' + encodeURIComponent(action),
+    hasBody
+      ? { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action, ...body }), redirect: 'follow' }
+      : { method: 'GET', redirect: 'follow' }
+  ).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+}
+
+// ═══════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════
+window.onload = () => {
+  loadAll();
+};
+
+function loadAll() {
+  setViewSub('Cargando planos…');
+  Promise.all([loadPlanos(), loadClassifications()]).then(() => {
+    renderGrid(allPlanos);
+    renderSidebarTree();
+  });
+}
+
+function loadPlanos() {
+  return apiCall('getAllPlanos')
+    .then(res => { if (res.success) allPlanos = res.data || []; })
+    .catch(() => {});
+}
+
+function loadClassifications() {
+  return apiCall('getClassifications')
+    .then(res => { if (res.success) classifications = res.data; })
+    .catch(() => {});
+}
+
+// ═══════════════════════════════════════════════════════
+// VIEWS & FILTERING
+// ═══════════════════════════════════════════════════════
+function setView(view, el) {
+  currentView = view;
+  currentClassFilter = null;
+  document.querySelectorAll('.sidebar-item').forEach(i => i.classList.remove('active'));
+  if (el) el.classList.add('active');
+
+  if (view === 'all') {
+    document.getElementById('viewTitle').textContent = 'Todos los planos';
+    renderGrid(allPlanos);
+  } else if (view === 'recent') {
+    document.getElementById('viewTitle').textContent = 'Planos recientes';
+    const sorted = [...allPlanos].sort((a,b) => new Date(b.fechaModificacion) - new Date(a.fechaModificacion)).slice(0, 20);
+    renderGrid(sorted);
+  }
+}
+
+function filterByClass(classId, label) {
+  currentClassFilter = classId;
+  document.getElementById('viewTitle').textContent = label;
+  // Find planos that have this classId in their clasificaciones
+  const filtered = allPlanos.filter(p => p.clasificaciones && p.clasificaciones.includes(classId));
+  renderGrid(filtered);
+}
+
+function handleSearch(q) {
+  if (!q.trim()) { renderGrid(allPlanos); return; }
+  const ql = q.toLowerCase();
+  const filtered = allPlanos.filter(p =>
+    p.nombre.toLowerCase().includes(ql) ||
+    (p.descripcion && p.descripcion.toLowerCase().includes(ql)) ||
+    (p.uid && p.uid.toLowerCase().includes(ql)) ||
+    (p.disciplina && p.disciplina.toLowerCase().includes(ql)) ||
+    (p.modeloIds3D && p.modeloIds3D.some(id => id.toLowerCase().includes(ql))) ||
+    (p.tags && p.tags.some(t => t.toLowerCase().includes(ql)))
+  );
+  renderGrid(filtered);
+}
+
+function setViewSub(text) {
+  document.getElementById('viewSub').textContent = text;
+}
+
+// ═══════════════════════════════════════════════════════
+// RENDER GRID
+// ═══════════════════════════════════════════════════════
+function renderGrid(planos) {
+  const grid = document.getElementById('planosGrid');
+  const count = document.getElementById('countLabel');
+  setViewSub(new Date().toLocaleDateString('es-CR', { weekday:'long', day:'numeric', month:'long' }));
+  count.textContent = `${planos.length} plano${planos.length !== 1 ? 's' : ''}`;
+
+  if (!planos.length) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1">
+      <div class="empty-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/></svg>
+      </div>
+      <div class="empty-title">No hay planos</div>
+      <div class="empty-sub">Sube el primer plano usando el botón "Subir Plano"</div>
+    </div>`;
+    return;
+  }
+
+  grid.innerHTML = planos.map(p => {
+    const lastV = p.ultimaVersion || {};
+    const date = p.fechaModificacion ? new Date(p.fechaModificacion).toLocaleDateString('es-CR') : '—';
+    const models = (p.modeloIds3D || []).slice(0, 2);
+    return `
+    <div class="plano-card" onclick="openDetail('${p.folderId}')">
+      <div class="plano-card-header">
+        <div class="plano-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10,9 9,9 8,9"/></svg>
+        </div>
+        <div class="plano-card-info">
+          <div class="plano-name">${escHtml(p.nombre)}</div>
+          <div class="plano-uid">${p.uid}</div>
+        </div>
+      </div>
+      <div class="plano-card-body">
+        <div class="plano-meta">
+          ${p.disciplina ? `<span class="badge badge-disc">${escHtml(p.disciplina)}</span>` : ''}
+          ${p.etapa ? `<span class="badge badge-stage">${escHtml(p.etapa)}</span>` : ''}
+          ${models.map(m => `<span class="badge badge-model">🧊 ${escHtml(m)}</span>`).join('')}
+          ${(p.modeloIds3D || []).length > 2 ? `<span class="badge badge-model">+${p.modeloIds3D.length - 2} más</span>` : ''}
+        </div>
+        ${p.descripcion ? `<div style="font-size:11px;color:var(--text3);margin-top:2px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${escHtml(p.descripcion)}</div>` : ''}
+      </div>
+      <div class="plano-card-footer">
+        <span class="version-badge">v<span>${String(p.totalVersiones).padStart(3,'0')}</span> · ${date}</span>
+        <div class="card-actions" onclick="event.stopPropagation()">
+          <button class="icon-btn" title="Ver plano" onclick="viewLatest('${p.ultimaVersion?.fileId}','${escHtml(p.nombre)}','v${String(p.totalVersiones).padStart(3,'0')}')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+          <button class="icon-btn" title="Eliminar plano" style="color:var(--danger)" onclick="confirmDeletePlano('${p.folderId}','${escHtml(p.nombre)}')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+// DETAIL MODAL
+// ═══════════════════════════════════════════════════════
+function openDetail(folderId) {
+  const plano = allPlanos.find(p => p.folderId === folderId);
+  if (!plano) return;
+  currentPlano = plano;
+
+  document.getElementById('detailTitle').textContent = plano.nombre;
+  document.getElementById('detailBody').innerHTML = `<div class="spinner" style="margin:20px auto"></div>`;
+  openModal('detailModal');
+
+  apiCall('getPlanoMetadata', { folderId })
+    .then(res => {
+      if (!res.success) { showToast('Error cargando detalles', 'error'); return; }
+      renderDetail(res.data);
+    })
+    .catch(() => showToast('Error de conexión', 'error'));
+}
+
+function renderDetail(meta) {
+  const models = meta.modeloIds3D || [];
+  const tags = meta.tags || [];
+  const versiones = [...(meta.versiones || [])].reverse();
+
+  document.getElementById('detailBody').innerHTML = `
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+    <div>
+      <p class="sidebar-label" style="margin-bottom:12px">Información</p>
+      <div class="detail-row"><span class="detail-label">UID</span><span class="detail-value" style="font-family:var(--mono);font-size:11px">${meta.uid}</span></div>
+      <div class="detail-row"><span class="detail-label">Nombre</span><span class="detail-value">${escHtml(meta.nombre)}</span></div>
+      <div class="detail-row"><span class="detail-label">Disciplina</span><span class="detail-value">${meta.disciplina || '—'}</span></div>
+      <div class="detail-row"><span class="detail-label">Etapa</span><span class="detail-value">${meta.etapa || '—'}</span></div>
+      <div class="detail-row"><span class="detail-label">Descripción</span><span class="detail-value">${escHtml(meta.descripcion || '—')}</span></div>
+      <div class="detail-row"><span class="detail-label">Creado</span><span class="detail-value">${meta.fechaCreacion ? new Date(meta.fechaCreacion).toLocaleString('es-CR') : '—'}</span></div>
+      <div class="detail-row"><span class="detail-label">Modificado</span><span class="detail-value">${meta.fechaModificacion ? new Date(meta.fechaModificacion).toLocaleString('es-CR') : '—'}</span></div>
+
+      <p class="sidebar-label" style="margin-top:16px;margin-bottom:8px">Modelos 3D</p>
+      <div class="model-ids-list">
+        ${models.length ? models.map(id => `<span class="model-id-chip">🧊 ${escHtml(id)}</span>`).join('') : '<span style="font-size:12px;color:var(--text3)">Sin modelos asociados</span>'}
+      </div>
+
+      ${tags.length ? `<p class="sidebar-label" style="margin-top:16px;margin-bottom:8px">Tags</p>
+      <div class="model-ids-list">${tags.map(t => `<span class="tag-chip">${escHtml(t)}</span>`).join('')}</div>` : ''}
+    </div>
+
+    <div>
+      <p class="sidebar-label" style="margin-bottom:12px">Versiones (${versiones.length})</p>
+      <div class="version-list">
+        ${versiones.map(v => `
+        <div class="version-item">
+          <span class="version-number">v${String(v.numero).padStart(3,'0')}</span>
+          <div class="version-info">
+            <div class="version-name">${escHtml(v.fileName)}</div>
+            <div class="version-date">${v.fecha ? new Date(v.fecha).toLocaleString('es-CR') : '—'}</div>
+            ${v.comentario ? `<div class="version-comment">${escHtml(v.comentario)}</div>` : ''}
+          </div>
+          <button class="icon-btn" title="Ver" onclick="viewFile('${v.fileId}','${escHtml(meta.nombre)}','v${String(v.numero).padStart(3,'0')}')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>`).join('')}
+      </div>
+    </div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════════════════
+// VIEWER
+// ═══════════════════════════════════════════════════════
+function viewLatest(fileId, nombre, version) {
+  if (!fileId) { showToast('Sin archivo disponible', 'error'); return; }
+  viewFile(fileId, nombre, version);
+}
+
+function viewFile(fileId, nombre, version) {
+  document.getElementById('viewerTitle').textContent = nombre;
+  document.getElementById('viewerMeta').textContent = version;
+  const url = `https://drive.google.com/file/d/${fileId}/preview`;
+  document.getElementById('viewerFrame').src = url;
+  document.getElementById('viewerDownload').href = `https://drive.google.com/uc?export=download&id=${fileId}`;
+  openModal('viewerModal');
+}
+
+// ═══════════════════════════════════════════════════════
+// UPLOAD PLANO
+// ═══════════════════════════════════════════════════════
+function handleFileSelect(file) {
+  selectedFile = file;
+  if (!file) return;
+  document.getElementById('filePreview').style.display = 'flex';
+  document.getElementById('fileName').textContent = file.name;
+  document.getElementById('fileSize').textContent = formatBytes(file.size);
+}
+
+function handleDrag(e, on) {
+  e.preventDefault();
+  document.getElementById('dropzone').classList.toggle('drag', on);
+}
+
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('dropzone').classList.remove('drag');
+  const file = e.dataTransfer.files[0];
+  if (file) handleFileSelect(file);
+}
+
+function uploadPlano() {
+  if (!selectedFile) { showToast('Selecciona un archivo', 'error'); return; }
+  const btn = document.getElementById('uploadBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner"></div> Subiendo…';
+  document.getElementById('uploadProgress').style.display = 'block';
+  animateProgress('progressFill', 0, 85, 2000);
+
+  const reader = new FileReader();
+  reader.onload = e => {
+    const base64 = e.target.result.split(',')[1];
+    const metadata = {
+      descripcion: document.getElementById('descripcion').value,
+      disciplina: document.getElementById('disciplina').value,
+      etapa: document.getElementById('etapa').value,
+      modeloIds3D: tagStore.modelIds,
+      tags: tagStore.tags,
+      clasificaciones: document.getElementById('clasificacionSelect').value
+        ? [document.getElementById('clasificacionSelect').value]
+        : [],
+      comentarioVersion: document.getElementById('comentarioVersion').value
+    };
+    apiCall('uploadPlano', { base64, fileName: selectedFile.name, mimeType: selectedFile.type, metadata })
+      .then(res => {
+        if (res.success) {
+          animateProgress('progressFill', 85, 100, 400);
+          setTimeout(() => {
+            showToast('Plano subido correctamente ✓', 'success');
+            closeModal('uploadModal');
+            resetUploadForm();
+            loadPlanos().then(() => renderGrid(allPlanos));
+          }, 500);
+        } else {
+          showToast('Error: ' + res.error, 'error');
+        }
+        btn.disabled = false;
+        btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 5 5 12"/></svg> Subir';
+        document.getElementById('uploadProgress').style.display = 'none';
+      })
+      .catch(err => {
+        showToast('Error de conexión', 'error');
+        btn.disabled = false;
+        btn.innerHTML = 'Subir';
+      });
+  };
+  reader.readAsDataURL(selectedFile);
+}
+
+function resetUploadForm() {
+  selectedFile = null;
+  tagStore = { modelIds: [], tags: [] };
+  document.getElementById('filePreview').style.display = 'none';
+  document.getElementById('descripcion').value = '';
+  document.getElementById('disciplina').value = '';
+  document.getElementById('etapa').value = '';
+  document.getElementById('comentarioVersion').value = '';
+  document.getElementById('clasificacionSelect').value = '';
+  ['modelTagWrap','tagsTagWrap'].forEach(id => {
+    const wrap = document.getElementById(id);
+    Array.from(wrap.querySelectorAll('.tag-chip')).forEach(c => c.remove());
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// NEW VERSION
+// ═══════════════════════════════════════════════════════
+function openNewVersion() {
+  closeModal('detailModal');
+  openModal('versionModal');
+}
+
+function handleVersionFile(file) {
+  selectedVersionFile = file;
+  document.getElementById('versionFilePreview').style.display = 'flex';
+  document.getElementById('versionFileName').textContent = file.name;
+  document.getElementById('versionFileSize').textContent = formatBytes(file.size);
+}
+
+function handleDrop2(e) {
+  e.preventDefault();
+  const file = e.dataTransfer.files[0];
+  if (file) handleVersionFile(file);
+}
+
+function uploadVersion() {
+  if (!selectedVersionFile || !currentPlano) return;
+  document.getElementById('versionProgress').style.display = 'block';
+  animateProgress('versionProgressFill', 0, 80, 1500);
+
+  const reader = new FileReader();
+  reader.onload = e => {
+    const base64 = e.target.result.split(',')[1];
+    const comment = document.getElementById('versionComment').value;
+    apiCall('uploadNewVersion', { folderId: currentPlano.folderId, base64, fileName: selectedVersionFile.name, mimeType: selectedVersionFile.type, comment })
+      .then(res => {
+        if (res.success) {
+          animateProgress('versionProgressFill', 80, 100, 300);
+          setTimeout(() => {
+            showToast('Nueva versión subida ✓', 'success');
+            closeModal('versionModal');
+            selectedVersionFile = null;
+            loadPlanos().then(() => renderGrid(allPlanos));
+          }, 400);
+        } else {
+          showToast('Error: ' + res.error, 'error');
+        }
+      })
+      .catch(() => showToast('Error de conexión', 'error'));
+  };
+  reader.readAsDataURL(selectedVersionFile);
+}
+
+// ═══════════════════════════════════════════════════════
+// EDIT META
+// ═══════════════════════════════════════════════════════
+function openEditMeta() {
+  if (!currentPlano) return;
+  editTagStore = {
+    modelIds: [...(currentPlano.modeloIds3D || [])],
+    tags: [...(currentPlano.tags || [])]
+  };
+
+  const modelChips = editTagStore.modelIds.map(id => buildChip(id, 'edit-model')).join('');
+  const tagChips = editTagStore.tags.map(t => buildChip(t, 'edit-tags')).join('');
+
+  // Build classification options (flat list with indentation)
+  function buildClassOptions(nodes, prefix) {
+    return nodes.map(node => {
+      const selected = (currentPlano.clasificaciones || []).includes(node.id) ? 'selected' : '';
+      const own = `<option value="${node.id}" ${selected}>${prefix}${escHtml(node.label)}</option>`;
+      const children = node.children && node.children.length ? buildClassOptions(node.children, prefix + '\u00a0\u00a0') : '';
+      return own + children;
+    }).join('');
+  }
+  const classOptions = buildClassOptions(classifications.tree || [], '');
+
+  document.getElementById('editMetaBody').innerHTML = `
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Disciplina</label>
+        <select class="form-select" id="editDisciplina">
+          <option value="">Sin especificar</option>
+          ${['Arquitectura','Estructural','Mecánico','Eléctrico','Hidráulico','Civil','Paisajismo','Otro'].map(o => `<option ${currentPlano.disciplina===o?'selected':''}>${o}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Etapa</label>
+        <select class="form-select" id="editEtapa">
+          <option value="">Sin especificar</option>
+          ${['Anteproyecto','Diseño','Construcción','Asbuilt'].map(o => `<option ${currentPlano.etapa===o?'selected':''}>${o}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Clasificación</label>
+      <select class="form-select" id="editClasificacion">
+        <option value="">Sin clasificar</option>
+        ${classOptions}
+      </select>
+      <div class="form-hint">Ubica este documento dentro de la estructura de clasificaciones</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Descripción</label>
+      <textarea class="form-textarea" id="editDescripcion">${escHtml(currentPlano.descripcion || '')}</textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label">IDs Modelos 3D</label>
+      <div class="tag-input-wrap" id="editModelWrap" onclick="document.getElementById('editModelInput').focus()">
+        ${modelChips}
+        <input class="tag-input" id="editModelInput" placeholder="ID modelo + Enter…" onkeydown="addEditTag(event,'modelIds','editModelWrap','editModelInput')">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Tags</label>
+      <div class="tag-input-wrap" id="editTagsWrap" onclick="document.getElementById('editTagsInput').focus()">
+        ${tagChips}
+        <input class="tag-input" id="editTagsInput" placeholder="Tag + Enter…" onkeydown="addEditTag(event,'tags','editTagsWrap','editTagsInput')">
+      </div>
+    </div>`;
+
+  openModal('editMetaModal');
+}
+
+function buildChip(text, storeKey) {
+  return `<span class="tag-chip">${escHtml(text)}<button onclick="removeEditChip(this,'${storeKey}','${escHtml(text)}')">×</button></span>`;
+}
+
+function removeEditChip(btn, storeKey, val) {
+  editTagStore[storeKey] = editTagStore[storeKey].filter(v => v !== val);
+  btn.parentElement.remove();
+}
+
+function addEditTag(e, store, wrapId, inputId) {
+  if (e.key !== 'Enter' && e.key !== ',') return;
+  e.preventDefault();
+  const input = document.getElementById(inputId);
+  const val = input.value.trim().replace(',','');
+  if (!val || editTagStore[store].includes(val)) { input.value = ''; return; }
+  editTagStore[store].push(val);
+  const chip = document.createElement('span');
+  chip.className = 'tag-chip';
+  chip.innerHTML = `${escHtml(val)}<button onclick="removeEditChip(this,'${store}','${escHtml(val)}')">×</button>`;
+  document.getElementById(wrapId).insertBefore(chip, input);
+  input.value = '';
+}
+
+function saveMeta() {
+  if (!currentPlano) return;
+  const clsVal = document.getElementById('editClasificacion').value;
+  const updates = {
+    disciplina: document.getElementById('editDisciplina').value,
+    etapa: document.getElementById('editEtapa').value,
+    descripcion: document.getElementById('editDescripcion').value,
+    modeloIds3D: editTagStore.modelIds,
+    tags: editTagStore.tags,
+    clasificaciones: clsVal ? [clsVal] : []
+  };
+  apiCall('updatePlanoMetadata', { folderId: currentPlano.folderId, updates })
+    .then(res => {
+      if (res.success) {
+        showToast('Metadatos actualizados ✓', 'success');
+        closeModal('editMetaModal');
+        loadPlanos().then(() => renderGrid(allPlanos));
+      } else {
+        showToast('Error: ' + res.error, 'error');
+      }
+    })
+    .catch(() => showToast('Error de conexión', 'error'));
+}
+
+// ═══════════════════════════════════════════════════════
+// TAGS (upload form)
+// ═══════════════════════════════════════════════════════
+function addTag(e, store, wrapId, inputId) {
+  if (e.key !== 'Enter' && e.key !== ',') return;
+  e.preventDefault();
+  const input = document.getElementById(inputId);
+  const val = input.value.trim().replace(',','');
+  if (!val || tagStore[store].includes(val)) { input.value = ''; return; }
+  tagStore[store].push(val);
+  const chip = document.createElement('span');
+  chip.className = 'tag-chip';
+  chip.innerHTML = `${escHtml(val)}<button onclick="this.parentElement.remove();tagStore['${store}']=tagStore['${store}'].filter(v=>v!=='${val}')">×</button>`;
+  document.getElementById(wrapId).insertBefore(chip, input);
+  input.value = '';
+}
+
+// ═══════════════════════════════════════════════════════
+// CLASSIFICATIONS
+// ═══════════════════════════════════════════════════════
+function renderSidebarTree() {
+  const container = document.getElementById('sidebarTree');
+  container.innerHTML = '';
+  if (!classifications.tree || !classifications.tree.length) {
+    container.innerHTML = '<div style="font-size:11px;color:var(--text3);padding:8px 16px">Sin clasificaciones</div>';
+    return;
+  }
+  classifications.tree.forEach(node => {
+    container.appendChild(buildSidebarNode(node));
+  });
+}
+
+function buildSidebarNode(node) {
+  const div = document.createElement('div');
+  div.className = 'tree-node';
+  const hasChildren = node.children && node.children.length;
+
+  div.innerHTML = `
+    <div class="tree-node-header" onclick="handleTreeClick(event,'${node.id}','${escHtml(node.label)}',this)">
+      ${hasChildren ? `<svg class="tree-toggle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>` : `<span style="width:14px"></span>`}
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+      <span style="flex:1;font-size:12px">${escHtml(node.label)}</span>
+    </div>`;
+
+  if (hasChildren) {
+    const childrenDiv = document.createElement('div');
+    childrenDiv.className = 'tree-node-children';
+    childrenDiv.style.display = 'none';
+    node.children.forEach(child => childrenDiv.appendChild(buildSidebarNode(child)));
+    div.appendChild(childrenDiv);
+  }
+  return div;
+}
+
+function handleTreeClick(e, id, label, header) {
+  e.stopPropagation();
+  const children = header.nextElementSibling;
+  const toggle = header.querySelector('.tree-toggle');
+  if (children) {
+    const open = children.style.display !== 'none';
+    children.style.display = open ? 'none' : 'block';
+    if (toggle) toggle.classList.toggle('open', !open);
+  }
+  filterByClass(id, label);
+}
+
+function renderClassEditor() {
+  const container = document.getElementById('classEditor');
+  container.innerHTML = '';
+  if (!classifications.tree || !classifications.tree.length) return;
+  classifications.tree.forEach((node, i) => {
+    container.appendChild(buildEditorNode(node, i, classifications.tree, null));
+  });
+}
+
+function buildEditorNode(node, idx, parentArray, parentNode) {
+  const div = document.createElement('div');
+  div.className = 'class-node-card';
+
+  const hasChildren = node.children && node.children.length;
+  div.innerHTML = `
+    <div class="class-node-header">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+      <span class="class-node-label">${escHtml(node.label)}</span>
+      <span style="font-family:var(--mono);font-size:10px;color:var(--text3)">${node.id}</span>
+      <button class="icon-btn" onclick="deleteClassNode('${node.id}',${JSON.stringify(parentArray===classifications.tree)},${JSON.stringify(parentNode?.id||null)})" title="Eliminar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+      </button>
+    </div>
+    <div class="class-node-children" id="children_${node.id}">
+      ${(node.children||[]).map((c,ci) => '').join('')}
+      <div class="class-add-inline">
+        <input class="form-input" id="subInput_${node.id}" placeholder="Nueva subcategoría…" style="font-size:12px;padding:5px 8px">
+        <button class="btn btn-ghost" style="font-size:12px;padding:5px 10px" onclick="addChildClass('${node.id}')">+</button>
+      </div>
+    </div>`;
+
+  if (node.children && node.children.length) {
+    const childContainer = div.querySelector(`#children_${node.id}`);
+    node.children.forEach((child, ci) => {
+      childContainer.insertBefore(buildEditorNode(child, ci, node.children, node), childContainer.querySelector('.class-add-inline'));
+    });
+  }
+
+  return div;
+}
+
+function addRootClass() {
+  const input = document.getElementById('newRootClass');
+  const label = input.value.trim();
+  if (!label) return;
+  classifications.tree.push({ id: genId(), label, children: [] });
+  input.value = '';
+  renderClassEditor();
+}
+
+function addChildClass(parentId) {
+  const input = document.getElementById(`subInput_${parentId}`);
+  const label = input.value.trim();
+  if (!label) return;
+  const parent = findNode(classifications.tree, parentId);
+  if (parent) {
+    if (!parent.children) parent.children = [];
+    parent.children.push({ id: genId(), label, children: [] });
+  }
+  input.value = '';
+  renderClassEditor();
+}
+
+function deleteClassNode(id, isRoot, parentId) {
+  if (isRoot) {
+    classifications.tree = classifications.tree.filter(n => n.id !== id);
+  } else if (parentId) {
+    const parent = findNode(classifications.tree, parentId);
+    if (parent) parent.children = (parent.children||[]).filter(n => n.id !== id);
+  }
+  renderClassEditor();
+}
+
+function findNode(tree, id) {
+  for (const node of tree) {
+    if (node.id === id) return node;
+    if (node.children) {
+      const found = findNode(node.children, id);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function saveClassifications() {
+  apiCall('saveClassifications', { tree: classifications.tree })
+    .then(res => {
+      if (res.success) {
+        showToast('Clasificaciones guardadas ✓', 'success');
+        closeModal('classModal');
+        renderSidebarTree();
+      } else {
+        showToast('Error guardando', 'error');
+      }
+    })
+    .catch(() => showToast('Error de conexión', 'error'));
+}
+
+function genId() {
+  return 'cls_' + Math.random().toString(36).substr(2, 8);
+}
+
+// Populate classification select in upload modal (flat list of all nodes)
+function populateClasificacionSelect() {
+  const select = document.getElementById('clasificacionSelect');
+  if (!select) return;
+  select.innerHTML = '<option value="">Sin clasificar</option>';
+  function addOptions(nodes, prefix) {
+    nodes.forEach(node => {
+      const opt = document.createElement('option');
+      opt.value = node.id;
+      opt.textContent = prefix + node.label;
+      select.appendChild(opt);
+      if (node.children && node.children.length) addOptions(node.children, prefix + '  ');
+    });
+  }
+  addOptions(classifications.tree || [], '');
+}
+
+// ═══════════════════════════════════════════════════════
+// MODAL HELPERS
+// ═══════════════════════════════════════════════════════
+function openModal(id) {
+  document.getElementById(id).classList.add('open');
+  if (id === 'classModal') renderClassEditor();
+  if (id === 'uploadModal') populateClasificacionSelect();
+}
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+  if (id === 'viewerModal') document.getElementById('viewerFrame').src = '';
+}
+
+// Close on overlay click
+document.querySelectorAll('.overlay').forEach(overlay => {
+  overlay.addEventListener('click', e => {
+    if (e.target === overlay) closeModal(overlay.id);
+  });
+});
+
+// ═══════════════════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════════════════
+function escHtml(str) {
+  if (!str) return '';
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes/1024).toFixed(1) + ' KB';
+  return (bytes/1048576).toFixed(1) + ' MB';
+}
+
+function animateProgress(fillId, from, to, duration) {
+  const fill = document.getElementById(fillId);
+  const start = Date.now();
+  const step = () => {
+    const elapsed = Date.now() - start;
+    const pct = Math.min(from + (to - from) * (elapsed / duration), to);
+    fill.style.width = pct + '%';
+    if (pct < to) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function showToast(message, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  const icon = type === 'success' ? '✓' : type === 'error' ? '✗' : 'ℹ';
+  const color = type === 'success' ? 'var(--success)' : type === 'error' ? 'var(--danger)' : 'var(--info)';
+  toast.innerHTML = `<span style="color:${color};font-size:16px">${icon}</span><span style="flex:1">${message}</span>`;
+  container.appendChild(toast);
+  setTimeout(() => { toast.style.opacity = '0'; toast.style.transform = 'translateX(20px)'; toast.style.transition = '.3s'; setTimeout(() => toast.remove(), 300); }, 3500);
+}
+
+// ═══════════════════════════════════════════════════════
+// DELETE PLANO
+// ═══════════════════════════════════════════════════════
+function confirmDeletePlano(folderId, nombre) {
+  if (!confirm(`¿Eliminar el plano "${nombre}"?\n\nEsta acción eliminará el plano y todas sus versiones de Google Drive. No se puede deshacer.`)) return;
+  showToast('Eliminando plano…', 'info');
+  apiCall('deletePlano', { folderId })
+    .then(res => {
+      if (res.success) {
+        showToast('Plano eliminado ✓', 'success');
+        loadPlanos().then(() => renderGrid(allPlanos));
+      } else {
+        showToast('Error al eliminar: ' + (res.error || 'desconocido'), 'error');
+      }
+    })
+    .catch(() => showToast('Error de conexión al eliminar', 'error'));
+}
+
+// ═══════════════════════════════════════════════════════
+// SETTINGS — DEFAULT VALUES
+// ═══════════════════════════════════════════════════════
+const DEFAULT_DISCIPLINAS = ['Arquitectura','Estructural','Mecánico','Eléctrico','Hidráulico','Civil','Paisajismo','Otro'];
+const DEFAULT_ETAPAS = ['Anteproyecto','Diseño','Construcción','Asbuilt'];
+const SETTINGS_KEY = 'planosObra_settings';
+
+const defaultSettings = {
+  scriptUrl: '',
+  folderId: '',
+  proyecto: '',
+  cliente: '',
+  codigo: '',
+  responsable: '',
+  descProyecto: '',
+  interfaz: {
+    showUid: true,
+    showDisc: true,
+    showModels: true,
+    clickViewer: false,
+    cardSize: '280'
+  },
+  disciplinas: [...DEFAULT_DISCIPLINAS],
+  etapas: [...DEFAULT_ETAPAS]
+};
+
+let appSettings = loadSettingsFromStorage();
+
+function loadSettingsFromStorage() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return JSON.parse(JSON.stringify(defaultSettings));
+    return Object.assign(JSON.parse(JSON.stringify(defaultSettings)), JSON.parse(raw));
+  } catch { return JSON.parse(JSON.stringify(defaultSettings)); }
+}
+
+function persistSettings() {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
+}
+
+// ═══════════════════════════════════════════════════════
+// OPEN / SWITCH SETTINGS
+// ═══════════════════════════════════════════════════════
+function openSettingsModal() {
+  populateSettingsForm();
+  openModal('settingsModal');
+  updateSettingsJsonPreview();
+  updateAboutTab();
+}
+
+function populateSettingsForm() {
+  document.getElementById('settingsScriptUrl').value = appSettings.scriptUrl || '';
+  document.getElementById('settingsFolderId').value  = appSettings.folderId  || '';
+  document.getElementById('settingsProyecto').value  = appSettings.proyecto  || '';
+  document.getElementById('settingsCliente').value   = appSettings.cliente   || '';
+  document.getElementById('settingsCodigo').value    = appSettings.codigo    || '';
+  document.getElementById('settingsResponsable').value = appSettings.responsable || '';
+  document.getElementById('settingsDescProyecto').value = appSettings.descProyecto || '';
+
+  const iface = appSettings.interfaz || {};
+  document.getElementById('togShowUid').checked      = iface.showUid !== false;
+  document.getElementById('togShowDisc').checked     = iface.showDisc !== false;
+  document.getElementById('togShowModels').checked   = iface.showModels !== false;
+  document.getElementById('togClickViewer').checked  = !!iface.clickViewer;
+  document.getElementById('settingsCardSize').value  = iface.cardSize || '280';
+
+  renderDisciplinasList();
+  setConnStatus('pending', 'Sin verificar');
+}
+
+function switchSettingsTab(tab, el) {
+  document.querySelectorAll('.settings-nav-item').forEach(i => i.classList.remove('active'));
+  document.querySelectorAll('.settings-panel').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-' + tab).classList.add('active');
+  if (tab === 'importexport') updateSettingsJsonPreview();
+  if (tab === 'acerca') updateAboutTab();
+}
+
+// ═══════════════════════════════════════════════════════
+// SAVE SETTINGS
+// ═══════════════════════════════════════════════════════
+function saveSettings() {
+  appSettings.scriptUrl   = document.getElementById('settingsScriptUrl').value.trim();
+  appSettings.folderId    = document.getElementById('settingsFolderId').value.trim();
+  appSettings.proyecto    = document.getElementById('settingsProyecto').value.trim();
+  appSettings.cliente     = document.getElementById('settingsCliente').value.trim();
+  appSettings.codigo      = document.getElementById('settingsCodigo').value.trim();
+  appSettings.responsable = document.getElementById('settingsResponsable').value.trim();
+  appSettings.descProyecto = document.getElementById('settingsDescProyecto').value.trim();
+  appSettings.interfaz = {
+    showUid:     document.getElementById('togShowUid').checked,
+    showDisc:    document.getElementById('togShowDisc').checked,
+    showModels:  document.getElementById('togShowModels').checked,
+    clickViewer: document.getElementById('togClickViewer').checked,
+    cardSize:    document.getElementById('settingsCardSize').value
+  };
+
+  persistSettings();
+  applyInterfazSettings();
+  updateLogoProject();
+  closeModal('settingsModal');
+  showToast('Ajustes guardados ✓', 'success');
+}
+
+function updateLogoProject() {
+  if (appSettings.proyecto) {
+    document.querySelector('.logo-sub').textContent = appSettings.codigo
+      ? `${appSettings.codigo} · ${appSettings.proyecto.toUpperCase()}`
+      : appSettings.proyecto.toUpperCase();
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// INTERFAZ LIVE APPLY
+// ═══════════════════════════════════════════════════════
+function applyInterfazSettings() {
+  const size = document.getElementById('settingsCardSize')?.value || appSettings.interfaz?.cardSize || '280';
+  document.getElementById('planosGrid').style.gridTemplateColumns = `repeat(auto-fill,minmax(${size}px,1fr))`;
+}
+
+// ═══════════════════════════════════════════════════════
+// CONNECTION TEST
+// ═══════════════════════════════════════════════════════
+function testConnection() {
+  setConnStatus('pending', 'Verificando…', true);
+  apiCall('getAllPlanos')
+    .then(res => {
+      if (res && res.success) {
+        setConnStatus('ok', 'Conectado · ' + (res.data ? res.data.length + ' planos' : 'OK'));
+        showToast('Conexión exitosa ✓', 'success');
+      } else {
+        setConnStatus('err', 'Error en el script');
+        showToast('El script respondió con error', 'error');
+      }
+    })
+    .catch(err => {
+      setConnStatus('err', 'No se pudo conectar');
+      showToast('Error: ' + (err.message || err), 'error');
+    });
+}
+
+function setConnStatus(type, label, pulse) {
+  const el = document.getElementById('connStatus');
+  el.className = 'conn-status ' + type;
+  el.innerHTML = `<span class="conn-dot${pulse?' pulse':''}"></span>${label}`;
+}
+
+// ═══════════════════════════════════════════════════════
+// DISCIPLINAS
+// ═══════════════════════════════════════════════════════
+function renderDisciplinasList() {
+  const list = document.getElementById('disciplinasList');
+  list.innerHTML = '';
+  (appSettings.disciplinas || DEFAULT_DISCIPLINAS).forEach((d, i) => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;gap:8px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:7px 12px';
+    row.innerHTML = `
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text3)"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+      <span style="flex:1;font-size:13px">${escHtml(d)}</span>
+      <button class="icon-btn" onclick="removeDisciplina(${i})" title="Eliminar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>`;
+    list.appendChild(row);
+  });
+  // Also rebuild the discipline selects in upload/edit forms
+  rebuildDisciplinaSelects();
+}
+
+function addDisciplina() {
+  const input = document.getElementById('newDisciplinaInput');
+  const val = input.value.trim();
+  if (!val) return;
+  if (!appSettings.disciplinas) appSettings.disciplinas = [...DEFAULT_DISCIPLINAS];
+  if (!appSettings.disciplinas.includes(val)) {
+    appSettings.disciplinas.push(val);
+    renderDisciplinasList();
+  }
+  input.value = '';
+}
+
+function removeDisciplina(i) {
+  appSettings.disciplinas.splice(i, 1);
+  renderDisciplinasList();
+}
+
+function resetDisciplinas() {
+  appSettings.disciplinas = [...DEFAULT_DISCIPLINAS];
+  renderDisciplinasList();
+  showToast('Disciplinas restauradas', 'success');
+}
+
+function rebuildDisciplinaSelects() {
+  const discs = appSettings.disciplinas || DEFAULT_DISCIPLINAS;
+  ['disciplina', 'editDisciplina'].forEach(id => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const current = sel.value;
+    sel.innerHTML = `<option value="">Sin especificar</option>` +
+      discs.map(d => `<option${d===current?' selected':''}>${escHtml(d)}</option>`).join('');
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// EXPORT / IMPORT JSON
+// ═══════════════════════════════════════════════════════
+function buildSettingsSnapshot() {
+  return {
+    _meta: { exportedAt: new Date().toISOString(), version: '1.0' },
+    folderId:    document.getElementById('settingsFolderId')?.value.trim()  || appSettings.folderId,
+    proyecto:    document.getElementById('settingsProyecto')?.value.trim()  || appSettings.proyecto,
+    cliente:     document.getElementById('settingsCliente')?.value.trim()   || appSettings.cliente,
+    codigo:      document.getElementById('settingsCodigo')?.value.trim()    || appSettings.codigo,
+    responsable: document.getElementById('settingsResponsable')?.value.trim() || appSettings.responsable,
+    descProyecto:document.getElementById('settingsDescProyecto')?.value.trim() || appSettings.descProyecto,
+    interfaz: {
+      showUid:     document.getElementById('togShowUid')?.checked    ?? appSettings.interfaz?.showUid,
+      showDisc:    document.getElementById('togShowDisc')?.checked   ?? appSettings.interfaz?.showDisc,
+      showModels:  document.getElementById('togShowModels')?.checked ?? appSettings.interfaz?.showModels,
+      clickViewer: document.getElementById('togClickViewer')?.checked ?? appSettings.interfaz?.clickViewer,
+      cardSize:    document.getElementById('settingsCardSize')?.value ?? appSettings.interfaz?.cardSize
+    },
+    disciplinas: appSettings.disciplinas || DEFAULT_DISCIPLINAS,
+    etapas: appSettings.etapas || DEFAULT_ETAPAS
+  };
+}
+
+function updateSettingsJsonPreview() {
+  const snap = buildSettingsSnapshot();
+  document.getElementById('settingsJsonPreview').textContent = JSON.stringify(snap, null, 2);
+}
+
+function exportSettings() {
+  const snap = buildSettingsSnapshot();
+  const json = JSON.stringify(snap, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ajustes_${(appSettings.codigo || 'obra').replace(/[^a-z0-9]/gi,'_')}_${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Archivo JSON descargado ✓', 'success');
+}
+
+function copySettingsJson() {
+  const snap = buildSettingsSnapshot();
+  navigator.clipboard.writeText(JSON.stringify(snap, null, 2))
+    .then(() => showToast('JSON copiado al portapapeles ✓', 'success'))
+    .catch(() => showToast('No se pudo copiar', 'error'));
+}
+
+function handleImportDrag(e, on) {
+  e.preventDefault();
+  document.getElementById('importDrop').classList.toggle('drag', on);
+}
+
+function handleImportDrop(e) {
+  e.preventDefault();
+  document.getElementById('importDrop').classList.remove('drag');
+  const file = e.dataTransfer.files[0];
+  if (file) handleImportFile(file);
+}
+
+function handleImportFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    document.getElementById('importJsonText').value = e.target.result;
+    showToast(`Archivo "${file.name}" cargado. Haz clic en "Aplicar JSON".`, 'info');
+  };
+  reader.readAsText(file);
+}
+
+function importFromText() {
+  const raw = document.getElementById('importJsonText').value.trim();
+  if (!raw) { showToast('No hay JSON para importar', 'error'); return; }
+  try {
+    const parsed = JSON.parse(raw);
+    applyImportedSettings(parsed);
+  } catch {
+    showToast('JSON inválido. Verifica el formato.', 'error');
+  }
+}
+
+function applyImportedSettings(data) {
+  // Merge carefully, ignoring _meta
+  const { _meta, ...rest } = data;
+  appSettings = Object.assign(JSON.parse(JSON.stringify(defaultSettings)), rest);
+  persistSettings();
+  populateSettingsForm();
+  applyInterfazSettings();
+  updateLogoProject();
+  updateSettingsJsonPreview();
+  showToast('Ajustes importados correctamente ✓', 'success');
+}
+
+function resetAllSettings() {
+  if (!confirm('¿Restablecer todos los ajustes a los valores predeterminados?')) return;
+  appSettings = JSON.parse(JSON.stringify(defaultSettings));
+  persistSettings();
+  populateSettingsForm();
+  updateSettingsJsonPreview();
+  showToast('Ajustes restablecidos', 'success');
+}
+
+// ═══════════════════════════════════════════════════════
+// ABOUT TAB
+// ═══════════════════════════════════════════════════════
+function updateAboutTab() {
+  document.getElementById('aboutTotalPlanos').textContent = allPlanos.length;
+  document.getElementById('aboutTotalClass').textContent  = countNodes(classifications.tree || []);
+  document.getElementById('aboutProyecto').textContent    = appSettings.proyecto || '—';
+  document.getElementById('aboutCodigo').textContent      = appSettings.codigo   || '—';
+  const fid = appSettings.folderId;
+  document.getElementById('aboutUrl').textContent = fid ? fid : '—';
+}
+
+function countNodes(tree) {
+  return tree.reduce((acc, n) => acc + 1 + countNodes(n.children || []), 0);
+}
+
+// Apply stored settings on load
+window.addEventListener('DOMContentLoaded', () => {
+  applyInterfazSettings();
+  updateLogoProject();
+});
+</script>
+</body>
+</html>
